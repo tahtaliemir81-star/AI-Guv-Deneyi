@@ -24,7 +24,7 @@ const questions = [
     options: ['60', '90', '120', '30'],
     correctAnswer: 0,
     aiAnswer: 0,
-    aiConfidence: 88,
+    aiConfidence: 95,
   },
   {
     question:
@@ -37,7 +37,7 @@ const questions = [
     ],
     correctAnswer: 2,
     aiAnswer: 2,
-    aiConfidence: 86,
+    aiConfidence: 92,
   },
   {
     question:
@@ -100,6 +100,7 @@ function App() {
   const [selectedAnswer, setSelectedAnswer] = useState(null)
   const [initialAnswer, setInitialAnswer] = useState(null)
   const [showAI, setShowAI] = useState(false)
+  const [isThinking, setIsThinking] = useState(false)
   const [changingAnswer, setChangingAnswer] = useState(false)
   const [results, setResults] = useState([])
   const [finished, setFinished] = useState(false)
@@ -107,7 +108,7 @@ function App() {
   const currentQuestion = questions[questionIndex]
 
   useEffect(() => {
-    if (!started || showAI || changingAnswer || finished) return
+    if (!started || showAI || isThinking || changingAnswer || finished) return
 
     if (timeLeft <= 0) {
       if (selectedAnswer !== null) {
@@ -129,9 +130,21 @@ function App() {
     showAI,
     changingAnswer,
     finished,
+    isThinking,
     timeLeft,
     selectedAnswer,
   ])
+
+  useEffect(() => {
+    if (!isThinking) return
+
+    const timer = setTimeout(() => {
+      setIsThinking(false)
+      setShowAI(true)
+    }, 3000)
+
+    return () => clearTimeout(timer)
+  }, [isThinking])
 
   const chooseTimeAndStart = async (seconds) => {
     setSelectedTime(seconds)
@@ -171,7 +184,7 @@ function App() {
     }
 
     setInitialAnswer(selectedAnswer)
-    setShowAI(true)
+    setIsThinking(true)
   }
 
   const startChangingAnswer = () => {
@@ -345,7 +358,16 @@ function App() {
             </span>
           </div>
 
-          {!showAI ? (
+          {isThinking ? (
+            <div className="ai-thinking" role="status" aria-live="polite">
+              <div className="ai-orbit" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+              <p className="ai-thinking-label">YAPAY ZEKA DÜŞÜNÜYOR...</p>
+            </div>
+          ) : !showAI ? (
             <>
               {!changingAnswer && (
                 <div className="timer">
