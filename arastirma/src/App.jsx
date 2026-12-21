@@ -670,7 +670,6 @@ function App() {
                       <th>Son doğruluk</th>
                       <th>Durum</th>
                       <th>Tarih</th>
-                      <th></th>
                     </tr>
                   </thead>
 
@@ -729,7 +728,29 @@ function App() {
                       return (
                         <Fragment key={`${participant.participantNumber}-${participant.receivedAt}`}>
                         <tr>
-                          <td>Katılımcı {participant.participantNumber}</td>
+                          <td>
+                            <div>Katılımcı {participant.participantNumber}</div>
+                            <div className="record-inline-actions">
+                              <button
+                                type="button"
+                                className="record-details-button"
+                                onClick={() => setExpandedParticipant(
+                                  expandedParticipant === participant.id ? null : participant.id,
+                                )}
+                              >
+                                {expandedParticipant === participant.id ? 'Gizle' : 'Soruları göster'}
+                              </button>
+                              {user.role === 'admin' && (
+                                <button
+                                  type="button"
+                                  className="record-delete-button"
+                                  onClick={() => handleDeleteParticipant(participant)}
+                                >
+                                  Kaydı sil
+                                </button>
+                              )}
+                            </div>
+                          </td>
                           <td>{participant.timeLimit} sn</td>
                           <td>{participantAnswered} / {participantAnswers.length}</td>
                           <td>{participantBlank}</td>
@@ -739,30 +760,10 @@ function App() {
                           <td>%{participantAccuracy}</td>
                           <td>{participant.completionStatus === 'completed' ? 'Tamamlandı' : 'Yarım kaldı'}</td>
                           <td>{participant.receivedAt ? new Date(participant.receivedAt).toLocaleString('tr-TR') : '—'}</td>
-                          <td className="record-menu-cell">
-                            <button
-                              type="button"
-                              className="record-details-button"
-                              onClick={() => setExpandedParticipant(
-                                expandedParticipant === participant.id ? null : participant.id,
-                              )}
-                            >
-                              {expandedParticipant === participant.id ? 'Gizle' : 'Soruları göster'}
-                            </button>
-                            {user.role === 'admin' && (
-                              <button
-                                type="button"
-                                className="record-delete-button"
-                                onClick={() => handleDeleteParticipant(participant)}
-                              >
-                                Kaydı sil
-                              </button>
-                            )}
-                          </td>
                         </tr>
                         {expandedParticipant === participant.id && (
                           <tr className="details-row">
-                            <td colSpan="11">
+                            <td colSpan="10">
                               <div className="participant-details">
                                 <h3>Katılımcı {participant.participantNumber} soru ayrıntıları</h3>
                                 <div className="table-wrap">

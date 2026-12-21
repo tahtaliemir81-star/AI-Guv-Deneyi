@@ -404,9 +404,11 @@ table {
   background: white;
 }
 
-.record-menu-cell {
-  min-width: 170px;
-  white-space: nowrap;
+.record-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .record-details-button {

@@ -226,9 +226,14 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Kullanıcı adı veya şifre hatalı." });
     }
 
-    const token = createSession({ id: user.id, username: user.username, role: user.role });
+    // Yönetici adı ortam değişkeniyle değiştirilebildiği için mevcut hesaplar
+    // da yeniden kayıt olmadan doğru role yükseltilebilsin.
+    const role = ADMIN_USERNAME && user.username === ADMIN_USERNAME.toLowerCase()
+      ? "admin"
+      : user.role;
+    const token = createSession({ id: user.id, username: user.username, role });
     setSessionCookie(res, token);
-    res.json({ success: true, user: { username: user.username, role: user.role } });
+    res.json({ success: true, user: { username: user.username, role } });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Giriş yapılamadı." });
