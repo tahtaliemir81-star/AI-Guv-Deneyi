@@ -18,9 +18,21 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [expandedParticipant, setExpandedParticipant] = useState(null)
+  const [darkMode, setDarkMode] = useState(
+    () => window.localStorage.getItem('research-dark-mode') === 'true',
+  )
 
-  const apiFetch = (url, options = {}) =>
-    fetch(url, { ...options, credentials: 'include' })
+  const apiFetch = (url, options = {}) => {
+    const headers = new Headers(options.headers || {})
+    const token = window.sessionStorage.getItem('research-session-token')
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    return fetch(url, { ...options, headers, credentials: 'include' })
+  }
+
+  useEffect(() => {
+    document.body.classList.toggle('dark-theme', darkMode)
+    window.localStorage.setItem('research-dark-mode', String(darkMode))
+  }, [darkMode])
 
   const loadData = async () => {
     try {
@@ -86,6 +98,9 @@ function App() {
         setAuthForm((current) => ({ ...current, password: '', registrationCode: '' }))
         setAuthError('Hesap oluşturuldu. Şimdi giriş yapabilirsiniz.')
       } else {
+        if (data.sessionToken) {
+          window.sessionStorage.setItem('research-session-token', data.sessionToken)
+        }
         setUser(data.user)
         setLoading(true)
         await loadData()
@@ -99,6 +114,7 @@ function App() {
 
   const handleLogout = async () => {
     await apiFetch(`${API_URL}/api/auth/logout`, { method: 'POST' })
+    window.sessionStorage.removeItem('research-session-token')
     setUser(null)
     setParticipants([])
   }
@@ -355,6 +371,14 @@ function App() {
           <p className="subtitle">
             Sonuçları görmek için araştırmacı hesabınızla giriş yapın.
           </p>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() => setDarkMode((value) => !value)}
+            aria-pressed={darkMode}
+          >
+            {darkMode ? '☀️ Açık mod' : '🌙 Koyu mod'}
+          </button>
 
           <div className="auth-tabs">
             <button
@@ -433,6 +457,14 @@ function App() {
           <button className="refresh" type="button" onClick={handleExportCsv} disabled={answers.length === 0}>CSV indir</button>
           <button className="refresh" type="button" onClick={loadData}>↻ Yenile</button>
           <button className="refresh" type="button" onClick={handleLogout}>Çıkış</button>
+          <button
+            className="refresh theme-toggle"
+            type="button"
+            onClick={() => setDarkMode((value) => !value)}
+            aria-pressed={darkMode}
+          >
+            {darkMode ? '☀️ Açık mod' : '🌙 Koyu mod'}
+          </button>
         </div>
       </header>
 

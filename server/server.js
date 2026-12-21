@@ -96,7 +96,8 @@ function createSession(user) {
 }
 
 function getSession(req) {
-  const token = parseCookies(req).session;
+  const bearer = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = bearer || parseCookies(req).session;
   const session = token && sessions.get(token);
   if (!session || session.expiresAt < Date.now()) {
     if (token) sessions.delete(token);
@@ -233,7 +234,7 @@ app.post("/api/auth/login", async (req, res) => {
       : user.role;
     const token = createSession({ id: user.id, username: user.username, role });
     setSessionCookie(res, token);
-    res.json({ success: true, user: { username: user.username, role } });
+    res.json({ success: true, sessionToken: token, user: { username: user.username, role } });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Giriş yapılamadı." });
@@ -247,7 +248,8 @@ app.get("/api/auth/me", (req, res) => {
 });
 
 app.post("/api/auth/logout", (req, res) => {
-  const token = parseCookies(req).session;
+  const bearer = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = bearer || parseCookies(req).session;
   if (token) sessions.delete(token);
   clearSessionCookie(res);
   res.json({ success: true });
