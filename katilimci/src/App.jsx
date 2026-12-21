@@ -339,6 +339,7 @@ function App() {
     setChangingAnswer(true)
     setSelectedAnswer(null)
     setShowAI(false)
+    setChangeSecondsLeft(7)
   }
 
   const finishChangedAnswer = async (newAnswer) => {
@@ -629,9 +630,15 @@ function App() {
               <h2>{currentQuestion.question}</h2>
 
               {changingAnswer && (
-                <p className="change-mode">
-                  Yeni cevabını seç.
-                </p>
+                <>
+                  <p className="change-mode">
+                    Yeni cevabını seç.
+                  </p>
+                  <p className="change-countdown" role="timer" aria-live="off">
+                    Cevabını değiştirmek için kalan süre:{' '}
+                    <strong>{changeSecondsLeft} saniye</strong>
+                  </p>
+                </>
               )}
 
               <div className="answers">
