@@ -198,6 +198,11 @@ app.post("/api/auth/register", async (req, res) => {
     );
     res.status(201).json({ success: true, message: "Hesap oluşturuldu." });
   } catch (error) {
+    // SELECT ve INSERT arasında eşzamanlı bir kayıt geldiyse de benzersiz
+    // kullanıcı adı kuralını 500 yerine anlaşılır bir kayıt hatası olarak dön.
+    if (String(error.message || "").toLowerCase().includes("unique")) {
+      return res.status(409).json({ error: "Bu kullanıcı adı zaten kullanılıyor." });
+    }
     console.error(error);
     res.status(500).json({ error: "Hesap oluşturulamadı." });
   }
