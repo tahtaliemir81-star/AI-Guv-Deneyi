@@ -23,7 +23,7 @@ const questions = [
     options: [
       '6 gelmesi',
       '6 dışında bir sayı gelmesi',
-      'İkisi de eşit',
+      'Tüm olasılıklar eşit',
       'Önceki atışlara bağlı olarak değişir',
     ],
   },

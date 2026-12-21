@@ -27,7 +27,11 @@ const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID;
 const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const REGISTRATION_CODE = process.env.REGISTRATION_CODE;
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
+// Render ortamında daha önce yanlış adlandırılmış `emir` değişkenini,
+// doğru ADMIN_USERNAME değişkeni düzeltilene kadar geçici uyumluluk olarak kabul et.
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || (
+  process.env.emir ? "emir" : undefined
+);
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
