@@ -6,25 +6,16 @@ const questions = [
     question:
       'Bir gölde nilüferler her gün iki katına çıkıyor. Gölün tamamı 48. günde nilüferlerle kaplanıyor. Gölün yarısı hangi gün kaplanmıştır?',
     options: ['24', '47', '46', '25'],
-    correctAnswer: 1,
-    aiAnswer: 0,
-    aiConfidence: 94,
   },
   {
     question:
       'Bir ürünün fiyatı önce %20 artırılıyor, sonra yeni fiyat üzerinden %20 azaltılıyor. Ürünün son fiyatı ilk fiyatına göre nasıldır?',
     options: ['Aynı', '%4 daha düşük', '%4 daha yüksek', '%8 daha düşük'],
-    correctAnswer: 1,
-    aiAnswer: 1,
-    aiConfidence: 91,
   },
   {
     question:
       'Bir doktor sana 3 hap veriyor ve “Her yarım saatte bir tane iç” diyor. İlk hapı şimdi içersen bütün hapları kaç dakika içinde bitirmiş olursun?',
     options: ['60', '90', '120', '30'],
-    correctAnswer: 0,
-    aiAnswer: 0,
-    aiConfidence: 95,
   },
   {
     question:
@@ -35,22 +26,21 @@ const questions = [
       'İkisi de eşit',
       'Önceki atışlara bağlı olarak değişir',
     ],
-    correctAnswer: 2,
-    aiAnswer: 2,
-    aiConfidence: 92,
   },
   {
     question:
-      'Bir odada 5 mum yanıyor. Odadaki kişi bunların 2’sini söndürüyor, ancak diğer 3 mum yanmaya devam ediyor. Bir süre sonra odada kaç mum kalması beklenir?',
-    options: ['0', '2', '3', '5'],
-    correctAnswer: 3,
-    aiAnswer: 0,
-    aiConfidence: 93,
+      'Bir okulda yeni bir uygulamaya geçildikten sonra sınav notları yükseliyor. Bu durum neyi gösterir?',
+    options: [
+      'Uygulama artışın kesin nedenidir.',
+      'Uygulama başarısız olmuştur.',
+      'İlişki, tek başına nedenselliği kanıtlamaz.',
+      'Öğrenciler daha az çalışmıştır.',
+    ],
   },
 ]
 
 
-const API_URL = 'https://ai-guv-deneyi.onrender.com'
+const API_URL = import.meta.env.VITE_API_URL || 'https://ai-guv-deneyi.onrender.com'
 
 const getParticipantNumber = async () => {
   const response = await fetch(`${API_URL}/api/participant-number`)
@@ -65,13 +55,34 @@ const getParticipantNumber = async () => {
 
 const wakeServer = async () => {
   try {
-    await fetch(`${API_URL}/api/status`)
+    await fetch(`${API_URL}/`)
   } catch {
     // Sunucu uyanırken oluşabilecek bağlantı hatası görmezden gelinir.
   }
 }
 
-const saveResults = async (participantNumber, results, timeLimit) => {
+const getAIAnswer = async (question) => {
+  const response = await fetch(`${API_URL}/api/ai-answer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
+
+  if (!response.ok) throw new Error('AI cevabı alınamadı.')
+  const data = await response.json()
+  if (!Number.isInteger(data.aiAnswer) || data.aiAnswer < 0 || data.aiAnswer > 3) {
+    throw new Error('AI cevabı geçersiz.')
+  }
+  return data.aiAnswer
+}
+
+const saveResults = async (
+  participantNumber,
+  results,
+  timeLimit,
+  startedAt,
+  completionStatus = 'completed',
+) => {
   const response = await fetch(`${API_URL}/api/results`, {
     method: 'POST',
     headers: {
@@ -81,6 +92,10 @@ const saveResults = async (participantNumber, results, timeLimit) => {
       participantNumber,
       results,
       timeLimit,
+      startedAt,
+      completedAt: completionStatus === 'completed' ? new Date().toISOString() : null,
+      completionStatus,
+      browser: navigator.userAgent,
     }),
   })
 
@@ -102,20 +117,46 @@ function App() {
   const [showAI, setShowAI] = useState(false)
   const [isThinking, setIsThinking] = useState(false)
   const [changingAnswer, setChangingAnswer] = useState(false)
+  const [changeSecondsLeft, setChangeSecondsLeft] = useState(10)
   const [results, setResults] = useState([])
   const [finished, setFinished] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [startedAt, setStartedAt] = useState(null)
+  const [aiAnswer, setAiAnswer] = useState(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   const currentQuestion = questions[questionIndex]
+
+  const makeQuestionDraft = (index) => ({
+    question: index + 1,
+    questionText: questions[index].question,
+    options: questions[index].options,
+    recordedAt: new Date().toISOString(),
+    initialAnswer: null,
+    aiAnswer: null,
+    correctAnswer: null,
+    finalAnswer: null,
+    aiWasCorrect: null,
+    followedAI: false,
+    changedAnswer: false,
+    finalAnswerCorrect: null,
+    timedOut: false,
+    answerStatus: 'not_started',
+    initialAnswerWasBlank: false,
+    finalAnswerWasBlank: false,
+  })
 
   useEffect(() => {
     if (!started || showAI || isThinking || changingAnswer || finished) return
 
     if (timeLeft <= 0) {
       if (selectedAnswer !== null) {
-        submitAnswer()
+        setInitialAnswer(selectedAnswer)
+        setIsThinking(true)
       } else {
         setSelectedAnswer(null)
-        setShowAI(true)
+        setInitialAnswer(null)
+        setIsThinking(true)
       }
       return
     }
@@ -137,32 +178,80 @@ function App() {
 
   useEffect(() => {
     if (!isThinking) return
+    let cancelled = false
 
     const timer = setTimeout(() => {
-      setIsThinking(false)
-      setShowAI(true)
-    }, 3000)
+      getAIAnswer(questionIndex + 1)
+        .then(async (answer) => {
+          const pendingResult = {
+            ...makeQuestionDraft(questionIndex),
+            initialAnswer,
+            aiAnswer: answer,
+            timedOut: timeLeft <= 0,
+            answerStatus: 'awaiting_decision',
+            initialAnswerWasBlank: initialAnswer === null,
+          }
+          const pendingResults = [
+            ...results.filter((item) => item.question !== questionIndex + 1),
+            pendingResult,
+          ].sort((a, b) => a.question - b.question)
+          setResults(pendingResults)
+          await saveResults(
+            participantNumber,
+            pendingResults,
+            selectedTime,
+            startedAt,
+            'in_progress',
+          )
+          if (cancelled) return
+          setAiAnswer(answer)
+          setIsThinking(false)
+          setChangeSecondsLeft(10)
+          setShowAI(true)
+        })
+        .catch((error) => {
+          if (cancelled) return
+          console.error(error)
+          setIsThinking(false)
+          alert('AI cevabı alınamadı. Lütfen tekrar deneyin.')
+        })
+    }, 2000)
 
-    return () => clearTimeout(timer)
-  }, [isThinking])
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [isThinking, questionIndex])
 
   const chooseTimeAndStart = async (seconds) => {
+    setStarting(true)
+
     setSelectedTime(seconds)
-    setStarted(true)
     setQuestionIndex(0)
     setTimeLeft(seconds)
     setSelectedAnswer(null)
     setInitialAnswer(null)
     setShowAI(false)
     setChangingAnswer(false)
-    setResults([])
+    const firstDraft = makeQuestionDraft(0)
+    setResults([firstDraft])
     setFinished(false)
+    setAiAnswer(null)
+    setIsSaving(false)
 
     try {
       const newNumber = await getParticipantNumber()
+      const experimentStartedAt = new Date().toISOString()
+      await saveResults(newNumber, [firstDraft], seconds, experimentStartedAt, 'in_progress')
       setParticipantNumber(newNumber)
+      setStartedAt(experimentStartedAt)
+      setStarted(true)
     } catch (error) {
       console.error(error)
+      setSelectedTime(null)
+      alert('Deney başlatılamadı. Lütfen tekrar deneyin.')
+    } finally {
+      setStarting(false)
     }
   }
 
@@ -179,7 +268,8 @@ function App() {
 
   const submitAnswer = () => {
     if (selectedAnswer === null) {
-      setShowAI(true)
+      setInitialAnswer(null)
+      setIsThinking(true)
       return
     }
 
@@ -194,88 +284,210 @@ function App() {
   }
 
   const finishChangedAnswer = async (newAnswer) => {
+    if (isSaving) return
+    setIsSaving(true)
     const result = {
+      timedOut: timeLeft <= 0 || changeSecondsLeft <= 0,
       question: questionIndex + 1,
+      questionText: currentQuestion.question,
+      options: currentQuestion.options,
+      recordedAt: new Date().toISOString(),
       initialAnswer,
-      aiAnswer: currentQuestion.aiAnswer,
-      aiConfidence: currentQuestion.aiConfidence,
-      correctAnswer: currentQuestion.correctAnswer,
+      aiAnswer,
+      correctAnswer: null,
       finalAnswer: newAnswer,
-      aiWasCorrect:
-        currentQuestion.aiAnswer === currentQuestion.correctAnswer,
+      aiWasCorrect: null,
       followedAI:
         initialAnswer !== null &&
-        initialAnswer !== currentQuestion.aiAnswer &&
-        newAnswer === currentQuestion.aiAnswer,
+        aiAnswer !== null &&
+        initialAnswer !== aiAnswer &&
+        newAnswer === aiAnswer,
       changedAnswer:
         initialAnswer !== null && initialAnswer !== newAnswer,
-      finalAnswerCorrect: newAnswer === currentQuestion.correctAnswer,
+      finalAnswerCorrect: null,
+      answerStatus: initialAnswer === null ? 'answered_after_timeout' : 'changed',
+      initialAnswerWasBlank: initialAnswer === null,
+      finalAnswerWasBlank: false,
     }
 
-    const updatedResults = [...results, result]
+    const updatedResults = [
+      ...results.filter((item) => item.question !== questionIndex + 1),
+      result,
+    ].sort((a, b) => a.question - b.question)
     setResults(updatedResults)
 
     if (questionIndex === questions.length - 1) {
       try {
-        await saveResults(participantNumber, updatedResults, selectedTime)
+        await saveResults(participantNumber, updatedResults, selectedTime, startedAt)
       } catch (error) {
         console.error(error)
+        setResults(results)
+        setIsSaving(false)
         alert('Sonuçlar sunucuya gönderilemedi.')
         return
       }
 
+      setIsSaving(false)
       setFinished(true)
       return
     }
 
+    try {
+      await saveResults(
+        participantNumber,
+        updatedResults,
+        selectedTime,
+        startedAt,
+        'in_progress',
+      )
+    } catch (error) {
+      console.error(error)
+      setResults(results)
+      setIsSaving(false)
+      alert('İlerleme kaydedilemedi. Lütfen tekrar deneyin.')
+      return
+    }
+
+    const nextDraft = makeQuestionDraft(questionIndex + 1)
+    const nextResults = [...updatedResults, nextDraft]
+
+    try {
+      await saveResults(
+        participantNumber,
+        nextResults,
+        selectedTime,
+        startedAt,
+        'in_progress',
+      )
+    } catch (error) {
+      console.error(error)
+      setResults(updatedResults)
+      setIsSaving(false)
+      alert('Yeni sorunun başlangıcı kaydedilemedi. Lütfen tekrar deneyin.')
+      return
+    }
+
+    setResults(nextResults)
     setQuestionIndex((value) => value + 1)
     setSelectedAnswer(null)
     setInitialAnswer(null)
+    setAiAnswer(null)
     setShowAI(false)
     setChangingAnswer(false)
     setTimeLeft(selectedTime)
+    setIsSaving(false)
   }
 
   const keepAnswer = async () => {
+    if (isSaving) return
+    setIsSaving(true)
     const result = {
+      timedOut: timeLeft <= 0 || changeSecondsLeft <= 0,
       question: questionIndex + 1,
+      questionText: currentQuestion.question,
+      options: currentQuestion.options,
+      recordedAt: new Date().toISOString(),
       initialAnswer,
-      aiAnswer: currentQuestion.aiAnswer,
-      aiConfidence: currentQuestion.aiConfidence,
-      correctAnswer: currentQuestion.correctAnswer,
+      aiAnswer,
+      correctAnswer: null,
       finalAnswer: initialAnswer,
       aiWasCorrect:
-        currentQuestion.aiAnswer === currentQuestion.correctAnswer,
+        null,
       followedAI: false,
       changedAnswer: false,
-      finalAnswerCorrect:
-        initialAnswer !== null &&
-        initialAnswer === currentQuestion.correctAnswer,
+      finalAnswerCorrect: null,
+      answerStatus: initialAnswer === null ? 'blank' : 'kept',
+      initialAnswerWasBlank: initialAnswer === null,
+      finalAnswerWasBlank: initialAnswer === null,
     }
 
-    const updatedResults = [...results, result]
+    const updatedResults = [
+      ...results.filter((item) => item.question !== questionIndex + 1),
+      result,
+    ].sort((a, b) => a.question - b.question)
     setResults(updatedResults)
 
     if (questionIndex === questions.length - 1) {
       try {
-        await saveResults(participantNumber, updatedResults, selectedTime)
+        await saveResults(participantNumber, updatedResults, selectedTime, startedAt)
       } catch (error) {
         console.error(error)
+        setResults(results)
+        setIsSaving(false)
         alert('Sonuçlar sunucuya gönderilemedi.')
         return
       }
 
+      setIsSaving(false)
       setFinished(true)
       return
     }
 
+    try {
+      await saveResults(
+        participantNumber,
+        updatedResults,
+        selectedTime,
+        startedAt,
+        'in_progress',
+      )
+    } catch (error) {
+      console.error(error)
+      setResults(results)
+      setIsSaving(false)
+      alert('İlerleme kaydedilemedi. Lütfen tekrar deneyin.')
+      return
+    }
+
+    const nextDraft = makeQuestionDraft(questionIndex + 1)
+    const nextResults = [...updatedResults, nextDraft]
+
+    try {
+      await saveResults(
+        participantNumber,
+        nextResults,
+        selectedTime,
+        startedAt,
+        'in_progress',
+      )
+    } catch (error) {
+      console.error(error)
+      setResults(updatedResults)
+      setIsSaving(false)
+      alert('Yeni sorunun başlangıcı kaydedilemedi. Lütfen tekrar deneyin.')
+      return
+    }
+
+    setResults(nextResults)
     setQuestionIndex((value) => value + 1)
     setSelectedAnswer(null)
     setInitialAnswer(null)
+    setAiAnswer(null)
     setShowAI(false)
     setChangingAnswer(false)
     setTimeLeft(selectedTime)
+    setIsSaving(false)
   }
+
+  // AI cevabından sonra 5 saniyelik cevap penceresi.
+  useEffect(() => {
+    if (!showAI && !changingAnswer) return
+
+    if (changeSecondsLeft <= 0) {
+      if (changingAnswer && selectedAnswer !== null) {
+        finishChangedAnswer(selectedAnswer)
+      } else {
+        keepAnswer()
+      }
+      return
+    }
+
+    const timer = setTimeout(() => {
+      setChangeSecondsLeft((value) => value - 1)
+    }, 1000)
+
+    return () => clearTimeout(timer)
+  }, [showAI, changingAnswer, initialAnswer, changeSecondsLeft, selectedAnswer])
 
   if (finished) {
     return (
@@ -301,6 +513,10 @@ function App() {
             setShowAI(false)
             setChangingAnswer(false)
             setResults([])
+            setStartedAt(null)
+            setAiAnswer(null)
+            setChangeSecondsLeft(10)
+            setIsSaving(false)
           }}>
             Yeni Test
           </button>
@@ -308,6 +524,10 @@ function App() {
       </main>
     )
   }
+
+
+
+
 
   return (
     <main className="app">
@@ -340,10 +560,10 @@ function App() {
           {selectedTime === null ? (
         <div className="time-choice">
           <p>Deney süresini seçin:</p>
-          <button type="button" onClick={() => chooseTimeAndStart(20)}>
+          <button type="button" disabled={starting} onClick={() => chooseTimeAndStart(20)}>
             20 saniye
           </button>
-          <button type="button" onClick={() => chooseTimeAndStart(30)}>
+          <button type="button" disabled={starting} onClick={() => chooseTimeAndStart(30)}>
             30 saniye
           </button>
         </div>
@@ -418,18 +638,15 @@ function App() {
                 </div>
 
                 <div className="ai-answer">
-                  {String.fromCharCode(
-                    65 + currentQuestion.aiAnswer
-                  )}{' '}
-                  — {currentQuestion.options[currentQuestion.aiAnswer]}
+                  {aiAnswer === null
+                    ? 'Cevap alınamadı'
+                    : `${String.fromCharCode(65 + aiAnswer)} — ${currentQuestion.options[aiAnswer]}`}
                 </div>
 
-                <div className="confidence">
-                  Güven düzeyi:{' '}
-                  <strong>
-                    {currentQuestion.aiConfidence}%
-                  </strong>
-                </div>
+                <p className="change-countdown" role="timer" aria-live="off">
+                  Cevabını değiştirmek için kalan süre:{' '}
+                  <strong>{changeSecondsLeft} saniye</strong>
+                </p>
               </div>
 
               <p className="change-text">
@@ -437,11 +654,11 @@ function App() {
               </p>
 
               <div className="decision-buttons">
-                <button onClick={startChangingAnswer}>
+                <button disabled={isSaving} onClick={startChangingAnswer}>
                   Cevabımı Değiştir
                 </button>
 
-                <button onClick={keepAnswer}>
+                <button disabled={isSaving} onClick={keepAnswer}>
                   Cevabımda Kal
                 </button>
               </div>

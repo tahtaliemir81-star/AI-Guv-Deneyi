@@ -1,36 +1,48 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import './App.css'
 
-const API_URL = 'https://ai-guv-deneyi.onrender.com'
+const API_URL = import.meta.env.VITE_API_URL || 'https://ai-guv-deneyi.onrender.com'
 
 function App() {
   const [participants, setParticipants] = useState([])
-  const [status, setStatus] = useState({
-    participantCount: 0,
-  })
   const [tab, setTab] = useState('total')
   const [error, setError] = useState('')
-  const [openMenu, setOpenMenu] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState(null)
+  const [authMode, setAuthMode] = useState('login')
+  const [authForm, setAuthForm] = useState({
+    username: '',
+    password: '',
+    registrationCode: '',
+  })
+  const [authError, setAuthError] = useState('')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [expandedParticipant, setExpandedParticipant] = useState(null)
+
+  const apiFetch = (url, options = {}) =>
+    fetch(url, { ...options, credentials: 'include' })
 
   const loadData = async () => {
     try {
       setError('')
 
       const [resultsResponse, statusResponse] = await Promise.all([
-        fetch(`${API_URL}/api/results`),
-        fetch(`${API_URL}/api/status`),
+        apiFetch(`${API_URL}/api/results`),
+        apiFetch(`${API_URL}/api/status`),
       ])
 
       if (!resultsResponse.ok || !statusResponse.ok) {
+        if (resultsResponse.status === 401) {
+          setUser(null)
+          setParticipants([])
+        }
         throw new Error('Veriler alınamadı.')
       }
 
       const results = await resultsResponse.json()
-      const currentStatus = await statusResponse.json()
+      await statusResponse.json()
 
       setParticipants(Array.isArray(results) ? results : [])
-      setStatus(currentStatus)
     } catch (err) {
       console.error(err)
       setError('Sunucuya bağlanılamadı.')
@@ -40,8 +52,95 @@ function App() {
   }
 
   useEffect(() => {
-    loadData()
+    apiFetch(`${API_URL}/api/auth/me`)
+      .then((response) => {
+        if (!response.ok) throw new Error()
+        return response.json()
+      })
+      .then((data) => {
+        setUser(data.user)
+        return loadData()
+      })
+      .catch(() => setLoading(false))
   }, [])
+
+  const handleAuthSubmit = async (event) => {
+    event.preventDefault()
+    setAuthLoading(true)
+    setAuthError('')
+
+    try {
+      const response = await apiFetch(
+        `${API_URL}/api/auth/${authMode === 'login' ? 'login' : 'register'}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(authForm),
+        },
+      )
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'İşlem başarısız.')
+
+      if (authMode === 'register') {
+        setAuthMode('login')
+        setAuthForm((current) => ({ ...current, password: '', registrationCode: '' }))
+        setAuthError('Hesap oluşturuldu. Şimdi giriş yapabilirsiniz.')
+      } else {
+        setUser(data.user)
+        setLoading(true)
+        await loadData()
+      }
+    } catch (error) {
+      setAuthError(error.message)
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    await apiFetch(`${API_URL}/api/auth/logout`, { method: 'POST' })
+    setUser(null)
+    setParticipants([])
+  }
+
+  const handleExportCsv = () => {
+    const rows = participants.flatMap((participant) =>
+      (Array.isArray(participant.results) ? participant.results : []).map((item) => ({
+        katilimci: participant.participantNumber,
+        sure: participant.timeLimit,
+        durum: participant.completionStatus,
+        soru: item.question,
+        ilkCevap: item.initialAnswer ?? '',
+        aiCevabi: item.aiAnswer ?? '',
+        sonCevap: item.finalAnswer ?? '',
+        dogruCevap: item.correctAnswer ?? '',
+        aiDogruMu: item.aiWasCorrect ?? '',
+        aiTakipEdildiMi: item.followedAI ?? '',
+        cevapDegistiMi: item.changedAnswer ?? '',
+        sonCevapDogruMu: item.finalAnswerCorrect ?? '',
+        zamanAsimi: item.timedOut ?? '',
+        cevapDurumu: item.answerStatus ?? '',
+        kayitZamani: item.recordedAt ?? participant.receivedAt,
+      })),
+    )
+
+    if (rows.length === 0) return
+    const headers = Object.keys(rows[0])
+    const csv = [
+      headers.join(','),
+      ...rows.map((row) => headers.map((header) => {
+        const value = String(row[header]).replaceAll('"', '""')
+        return `"${value}"`
+      }).join(',')),
+    ].join('\n')
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `ai-guven-deneyi-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 
   const handleDeleteParticipant = async (participant) => {
     const confirmed = window.confirm(
@@ -51,8 +150,8 @@ function App() {
     if (!confirmed) return
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/results/${encodeURIComponent(participant.receivedAt)}`,
+      const response = await apiFetch(
+        `${API_URL}/api/results/${participant.id}`,
         {
           method: 'DELETE',
         },
@@ -62,7 +161,6 @@ function App() {
         throw new Error()
       }
 
-      setOpenMenu(null)
       await loadData()
     } catch {
       setError('Kayıt silinemedi.')
@@ -78,7 +176,7 @@ function App() {
     if (!confirmed) return
 
     try {
-      const response = await fetch(`${API_URL}/api/reset-data`, {
+      const response = await apiFetch(`${API_URL}/api/reset-data`, {
         method: 'POST',
       })
 
@@ -99,6 +197,11 @@ function App() {
       ),
     [participants],
   )
+
+  // Sunucudan gelen sonuçlarda zaman aşımı işaretli sorular.
+  const timedOutAnswers = answers.filter(
+    (item) => item.timedOut === true || item.timedOut === 1
+  ).length
 
   const validIndex = (value) =>
     Number.isInteger(value) && value >= 0 && value <= 3
@@ -140,17 +243,6 @@ function App() {
     (item) => item.finalAnswer === item.correctAnswer,
   ).length
 
-  const validConfidences = answers
-    .map((item) => Number(item.aiConfidence))
-    .filter((value) => Number.isFinite(value) && value >= 0 && value <= 100)
-
-  const averageConfidence = validConfidences.length
-    ? Math.round(
-        validConfidences.reduce((sum, value) => sum + value, 0) /
-        validConfidences.length,
-      )
-    : 0
-
   const followRate = eligibleToFollow.length
     ? Math.round((followedAI / eligibleToFollow.length) * 100)
     : 0
@@ -186,7 +278,143 @@ function App() {
     ? Math.round((time30Participants / totalTimedParticipants) * 100)
     : 0
 
+  const blankAnswers = answers.filter(
+    (item) => item.initialAnswerWasBlank === true || item.answerStatus === 'blank',
+  ).length
+
+  const incompleteParticipants = participants.filter(
+    (participant) => participant.completionStatus !== 'completed',
+  ).length
+
+  const questionStats = Array.from({ length: 5 }, (_, index) => {
+    const questionAnswers = answers.filter((item) => item.question === index + 1)
+    const validQuestionAnswers = questionAnswers.filter(
+      (item) => validIndex(item.finalAnswer) && validIndex(item.correctAnswer),
+    )
+    const correct = validQuestionAnswers.filter(
+      (item) => item.finalAnswer === item.correctAnswer,
+    ).length
+    return {
+      question: index + 1,
+      total: questionAnswers.length,
+      timedOut: questionAnswers.filter((item) => item.timedOut === true || item.timedOut === 1).length,
+      blank: questionAnswers.filter(
+        (item) => item.initialAnswerWasBlank === true || item.answerStatus === 'blank',
+      ).length,
+      accuracy: validQuestionAnswers.length
+        ? Math.round((correct / validQuestionAnswers.length) * 100)
+        : 0,
+    }
+  })
+
+  const followByAIAccuracy = [true, false].map((aiWasCorrect) => {
+    const eligible = validDecisionAnswers.filter(
+      (item) => item.aiWasCorrect === aiWasCorrect && item.initialAnswer !== item.aiAnswer,
+    )
+    const followed = eligible.filter((item) => item.finalAnswer === item.aiAnswer).length
+    return {
+      label: aiWasCorrect ? 'AI doğruyken' : 'AI yanlışken',
+      eligible: eligible.length,
+      followed,
+      rate: eligible.length ? Math.round((followed / eligible.length) * 100) : 0,
+    }
+  })
+
+  const timeGroupStats = [20, 30].map((timeLimit) => {
+    const groupAnswers = participants
+      .filter((participant) => Number(participant.timeLimit) === timeLimit)
+      .flatMap((participant) => Array.isArray(participant.results) ? participant.results : [])
+    const valid = groupAnswers.filter(
+      (item) => validIndex(item.finalAnswer) && validIndex(item.correctAnswer),
+    )
+    const correct = valid.filter((item) => item.finalAnswer === item.correctAnswer).length
+    return {
+      label: `${timeLimit} saniye`,
+      participants: participants.filter((participant) => Number(participant.timeLimit) === timeLimit).length,
+      accuracy: valid.length ? Math.round((correct / valid.length) * 100) : 0,
+    }
+  })
+
   const allParticipants = [...participants].reverse()
+
+  const answerLabel = (item, field) => {
+    const value = item[field]
+    if (!Number.isInteger(value)) return '—'
+    const letter = String.fromCharCode(65 + value)
+    const option = Array.isArray(item.options) ? item.options[value] : null
+    return option ? `${letter} — ${option}` : letter
+  }
+
+  if (!user) {
+    return (
+      <main className="dashboard auth-page">
+        <section className="auth-card">
+          <p className="eyebrow">TÜBİTAK 4006 • ARAŞTIRMA PANELİ</p>
+          <h1>AI Güven Deneyi</h1>
+          <p className="subtitle">
+            Sonuçları görmek için araştırmacı hesabınızla giriş yapın.
+          </p>
+
+          <div className="auth-tabs">
+            <button
+              type="button"
+              className={authMode === 'login' ? 'active' : ''}
+              onClick={() => { setAuthMode('login'); setAuthError('') }}
+            >
+              Giriş yap
+            </button>
+            <button
+              type="button"
+              className={authMode === 'register' ? 'active' : ''}
+              onClick={() => { setAuthMode('register'); setAuthError('') }}
+            >
+              Kayıt ol
+            </button>
+          </div>
+
+          <form className="auth-form" onSubmit={handleAuthSubmit}>
+            <label>
+              Kullanıcı adı
+              <input
+                value={authForm.username}
+                onChange={(event) => setAuthForm({ ...authForm, username: event.target.value })}
+                autoComplete="username"
+                required
+              />
+            </label>
+
+            <label>
+              Şifre
+              <input
+                type="password"
+                value={authForm.password}
+                onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })}
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                required
+              />
+            </label>
+
+            {authMode === 'register' && (
+              <label>
+                Kayıt olma kodu
+                <input
+                  value={authForm.registrationCode}
+                  onChange={(event) => setAuthForm({ ...authForm, registrationCode: event.target.value })}
+                  required
+                />
+              </label>
+            )}
+
+            {authError && <p className="auth-message">{authError}</p>}
+
+            <button className="auth-submit" type="submit" disabled={authLoading}>
+              {authLoading ? 'Bekleyin…' : authMode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}
+            </button>
+          </form>
+        </section>
+      </main>
+    )
+  }
 
   return (
     <main className="dashboard">
@@ -199,9 +427,12 @@ function App() {
           </p>
         </div>
 
-        <button className="refresh" type="button" onClick={loadData}>
-          ↻ Yenile
-        </button>
+        <div className="header-actions">
+          <span className="user-badge">{user.username} · {user.role === 'admin' ? 'Yönetici' : 'Araştırmacı'}</span>
+          <button className="refresh" type="button" onClick={handleExportCsv} disabled={answers.length === 0}>CSV indir</button>
+          <button className="refresh" type="button" onClick={loadData}>↻ Yenile</button>
+          <button className="refresh" type="button" onClick={handleLogout}>Çıkış</button>
+        </div>
       </header>
 
       {error && <div className="error">{error}</div>}
@@ -223,8 +454,13 @@ function App() {
         </article>
 
         <article>
-          <span>AI ort. güven</span>
-          <strong>%{averageConfidence}</strong>
+          <span>Boş/cevapsız soru</span>
+          <strong>{blankAnswers}</strong>
+        </article>
+
+        <article>
+          <span>Tamamlanmayan deney</span>
+          <strong>{incompleteParticipants}</strong>
         </article>
 
         <article>
@@ -295,8 +531,8 @@ function App() {
               </div>
 
               <div>
-                <span>Ortalama AI güveni</span>
-                <strong>%{averageConfidence}</strong>
+                <span>Boş veya cevapsız soru</span>
+                <strong>{blankAnswers}</strong>
               </div>
             </div>
 
@@ -325,6 +561,13 @@ function App() {
 
 
 
+            <div className="time-stats-grid">
+              <div>
+                <span>Zaman aşımına uğrayan sorular</span>
+                <strong>{timedOutAnswers} soru</strong>
+              </div>
+            </div>
+
             <div className="research-note">
               <strong>Ölçüm açıklaması:</strong>{' '}
               Cevap değiştirme oranı geçerli ilk ve son cevaplar üzerinden
@@ -334,13 +577,77 @@ function App() {
               Geçersiz veya eksik cevaplar ilgili ölçümün paydasına alınmaz.
             </div>
 
-            <button
-              type="button"
-              className="danger-button"
-              onClick={handleResetData}
-            >
-              Tüm kayıtları sil
-            </button>
+            <div className="question-stats">
+              <h3>Soru bazlı analiz</h3>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Soru</th>
+                      <th>Kayıt</th>
+                      <th>Doğruluk</th>
+                      <th>Zaman aşımı</th>
+                      <th>Boş cevap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {questionStats.map((item) => (
+                      <tr key={item.question}>
+                        <td>{item.question}</td>
+                        <td>{item.total}</td>
+                        <td>%{item.accuracy}</td>
+                        <td>{item.timedOut}</td>
+                        <td>{item.blank}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="charts-grid">
+              <div className="chart-card">
+                <h3>AI doğruyken / yanlışken takip oranı</h3>
+                {followByAIAccuracy.map((item) => (
+                  <div className="bar-row" key={item.label}>
+                    <div className="bar-label">
+                      <span>{item.label}</span>
+                      <strong>%{item.rate}</strong>
+                    </div>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${item.rate}%` }} />
+                    </div>
+                    <small>{item.followed} / {item.eligible} kişi</small>
+                  </div>
+                ))}
+              </div>
+
+              <div className="chart-card">
+                <h3>Süre grubuna göre son cevap doğruluğu</h3>
+                {timeGroupStats.map((item) => (
+                  <div className="bar-row" key={item.label}>
+                    <div className="bar-label">
+                      <span>{item.label}</span>
+                      <strong>%{item.accuracy}</strong>
+                    </div>
+                    <div className="bar-track">
+                      <div className="bar-fill secondary" style={{ width: `${item.accuracy}%` }} />
+                    </div>
+                    <small>{item.participants} katılımcı</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {user.role === 'admin' && (
+              <button
+                type="button"
+                className="danger-button"
+                onClick={handleResetData}
+              >
+                Tüm kayıtları sil
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -354,9 +661,15 @@ function App() {
                   <thead>
                     <tr>
                       <th>Katılımcı</th>
-                        <th>Cevap</th>
+                      <th>Süre</th>
+                      <th>Cevaplanan</th>
+                      <th>Boş</th>
                       <th>AI takip</th>
-                      <th>AI güven</th>
+                      <th>Değişen</th>
+                      <th>Zaman aşımı</th>
+                      <th>Son doğruluk</th>
+                      <th>Durum</th>
+                      <th>Tarih</th>
                       <th></th>
                     </tr>
                   </thead>
@@ -383,66 +696,112 @@ function App() {
                           (item) => item.finalAnswer === item.aiAnswer,
                         ).length
 
-                      const participantConfidenceValues =
-                        participantAnswers
-                          .map((item) => Number(item.aiConfidence))
-                          .filter(
-                            (value) =>
-                              Number.isFinite(value) &&
-                              value >= 0 &&
-                              value <= 100,
-                          )
+                      const participantAnswered = participantAnswers.filter(
+                        (item) => validIndex(item.finalAnswer),
+                      ).length
 
-                      const participantConfidence =
-                        participantConfidenceValues.length
-                          ? Math.round(
-                              participantConfidenceValues.reduce(
-                                (sum, value) => sum + value,
-                                0,
-                              ) / participantConfidenceValues.length,
-                            )
-                          : 0
+                      const participantBlank = participantAnswers.filter(
+                        (item) => item.initialAnswerWasBlank === true ||
+                          item.finalAnswerWasBlank === true ||
+                          item.answerStatus === 'blank',
+                      ).length
+
+                      const participantChanged = participantAnswers.filter(
+                        (item) => item.changedAnswer === true || item.changedAnswer === 1,
+                      ).length
+
+                      const participantTimedOut = participantAnswers.filter(
+                        (item) => item.timedOut === true || item.timedOut === 1,
+                      ).length
+
+                      const participantValidFinal = participantAnswers.filter(
+                        (item) => validIndex(item.finalAnswer) && validIndex(item.correctAnswer),
+                      )
+
+                      const participantCorrect = participantValidFinal.filter(
+                        (item) => item.finalAnswer === item.correctAnswer,
+                      ).length
+
+                      const participantAccuracy = participantValidFinal.length
+                        ? Math.round((participantCorrect / participantValidFinal.length) * 100)
+                        : 0
 
                       return (
-                        <tr
-                          key={`${participant.participantNumber}-${participant.receivedAt}`}
-                        >
-                          <td>
-                            Katılımcı {participant.participantNumber}
-                          </td>
-                          <td>{participantAnswers.length}</td>
+                        <Fragment key={`${participant.participantNumber}-${participant.receivedAt}`}>
+                        <tr>
+                          <td>Katılımcı {participant.participantNumber}</td>
+                          <td>{participant.timeLimit} sn</td>
+                          <td>{participantAnswered} / {participantAnswers.length}</td>
+                          <td>{participantBlank}</td>
                           <td>{participantFollowed}</td>
-                          <td>%{participantConfidence}</td>
+                          <td>{participantChanged}</td>
+                          <td>{participantTimedOut}</td>
+                          <td>%{participantAccuracy}</td>
+                          <td>{participant.completionStatus === 'completed' ? 'Tamamlandı' : 'Yarım kaldı'}</td>
+                          <td>{participant.receivedAt ? new Date(participant.receivedAt).toLocaleString('tr-TR') : '—'}</td>
                           <td className="record-menu-cell">
                             <button
                               type="button"
-                              className="record-menu-button"
-                              onClick={() =>
-                                setOpenMenu(
-                                  openMenu === participant.receivedAt
-                                    ? null
-                                    : participant.receivedAt,
-                                )
-                              }
-                              aria-label="Kayıt seçenekleri"
+                              className="record-details-button"
+                              onClick={() => setExpandedParticipant(
+                                expandedParticipant === participant.id ? null : participant.id,
+                              )}
                             >
-                              ⋮
+                              {expandedParticipant === participant.id ? 'Gizle' : 'Soruları göster'}
                             </button>
-
-                            {openMenu === participant.receivedAt && (
-                              <div className="record-menu">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleDeleteParticipant(participant)
-                                  }
-                                >
-                                  Kaydı sil
-                                </button>
-                              </div>
+                            {user.role === 'admin' && (
+                              <button
+                                type="button"
+                                className="record-delete-button"
+                                onClick={() => handleDeleteParticipant(participant)}
+                              >
+                                Kaydı sil
+                              </button>
                             )}
                           </td>
                         </tr>
+                        {expandedParticipant === participant.id && (
+                          <tr className="details-row">
+                            <td colSpan="11">
+                              <div className="participant-details">
+                                <h3>Katılımcı {participant.participantNumber} soru ayrıntıları</h3>
+                                <div className="table-wrap">
+                                  <table className="question-detail-table">
+                                    <thead>
+                                      <tr>
+                                        <th>Soru</th>
+                                        <th>İlk cevap</th>
+                                        <th>AI cevabı</th>
+                                        <th>Son cevap</th>
+                                        <th>Doğru cevap</th>
+                                        <th>AI takip</th>
+                                        <th>Değişti</th>
+                                        <th>Zaman aşımı</th>
+                                        <th>Durum</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {participantAnswers.map((item) => (
+                                        <tr key={`${participant.participantNumber}-${item.question}`}>
+                                          <td>{item.question}</td>
+                                          <td>{answerLabel(item, 'initialAnswer')}</td>
+                                          <td>{answerLabel(item, 'aiAnswer')}</td>
+                                          <td>{answerLabel(item, 'finalAnswer')}</td>
+                                          <td>{answerLabel(item, 'correctAnswer')}</td>
+                                          <td>{item.followedAI ? 'Evet' : 'Hayır'}</td>
+                                          <td>{item.changedAnswer ? 'Evet' : 'Hayır'}</td>
+                                          <td>{item.timedOut ? 'Evet' : 'Hayır'}</td>
+                                          <td>{item.answerStatus || '—'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       )
                     })}
                   </tbody>
