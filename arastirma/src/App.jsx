@@ -335,7 +335,8 @@ function App() {
     }
   })
 
-  const allParticipants = [...participants].reverse()
+  // API kayıtları en yeniden eskiye döndürür; yeni katılımcılar üstte görünür.
+  const allParticipants = participants
 
   const answerLabel = (item, field) => {
     const value = item[field]
