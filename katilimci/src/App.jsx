@@ -314,12 +314,12 @@ function App() {
   }
 
   const chooseAnswer = (index) => {
+    if (isSaving) return
     if (showAI && !changingAnswer) return
 
     setSelectedAnswer(index)
 
     if (changingAnswer) {
-      setChangingAnswer(false)
       finishChangedAnswer(index)
     }
   }
@@ -336,6 +336,7 @@ function App() {
   }
 
   const startChangingAnswer = () => {
+    if (isSaving) return
     setChangingAnswer(true)
     setSelectedAnswer(null)
     setShowAI(false)
@@ -387,6 +388,7 @@ function App() {
       }
 
       setIsSaving(false)
+      setChangingAnswer(false)
       setFinished(true)
       return
     }
@@ -500,6 +502,7 @@ function App() {
   // AI cevabından sonra 5 saniyelik cevap penceresi.
   useEffect(() => {
     if (!showAI && !changingAnswer) return
+    if (isSaving) return
 
     if (changeSecondsLeft <= 0) {
       if (changingAnswer && selectedAnswer !== null) {
@@ -515,7 +518,7 @@ function App() {
     }, 1000)
 
     return () => clearTimeout(timer)
-  }, [showAI, changingAnswer, initialAnswer, changeSecondsLeft, selectedAnswer])
+  }, [showAI, changingAnswer, initialAnswer, changeSecondsLeft, selectedAnswer, isSaving])
 
   if (finished) {
     return (
@@ -700,6 +703,11 @@ function App() {
                   Cevabımda Kal
                 </button>
               </div>
+              {isSaving && (
+                <p className="save-status" role="status">
+                  Cevap kaydediliyor…
+                </p>
+              )}
             </>
           )}
         </section>

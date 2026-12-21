@@ -195,6 +195,30 @@ h2 {
   margin-bottom: 18px;
 }
 
+.change-mode {
+  margin: -8px 0 8px;
+  color: #1769e0;
+  font-weight: 800;
+  text-align: center;
+}
+
+.change-countdown {
+  margin: 0 0 18px;
+  color: #6b7280;
+  text-align: center;
+}
+
+.change-countdown strong {
+  color: #b42318;
+}
+
+.save-status {
+  margin: 14px 0 0;
+  color: #1769e0;
+  font-weight: 700;
+  text-align: center;
+}
+
 .decision-buttons {
   display: flex;
   flex-direction: column;
