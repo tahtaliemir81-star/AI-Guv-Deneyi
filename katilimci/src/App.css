@@ -363,6 +363,16 @@ h2 {
   padding: 24px 12px;
 }
 
+.timeout-notice {
+  min-height: 260px;
+  display: grid;
+  place-items: center;
+  color: #b42318;
+  font-size: clamp(2rem, 7vw, 4rem);
+  font-weight: 800;
+  text-align: center;
+}
+
 .ai-orbit {
   position: relative;
   width: 84px;

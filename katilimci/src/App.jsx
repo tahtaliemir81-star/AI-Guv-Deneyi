@@ -124,6 +124,7 @@ function App() {
   const [startedAt, setStartedAt] = useState(null)
   const [aiAnswer, setAiAnswer] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [timeoutNotice, setTimeoutNotice] = useState(false)
 
   const currentQuestion = questions[questionIndex]
 
@@ -147,17 +148,10 @@ function App() {
   })
 
   useEffect(() => {
-    if (!started || showAI || isThinking || changingAnswer || finished) return
+    if (!started || showAI || isThinking || changingAnswer || finished || timeoutNotice) return
 
     if (timeLeft <= 0) {
-      if (selectedAnswer !== null) {
-        setInitialAnswer(selectedAnswer)
-        setIsThinking(true)
-      } else {
-        setSelectedAnswer(null)
-        setInitialAnswer(null)
-        setIsThinking(true)
-      }
+      setTimeoutNotice(true)
       return
     }
 
@@ -174,7 +168,70 @@ function App() {
     isThinking,
     timeLeft,
     selectedAnswer,
+    timeoutNotice,
   ])
+
+  useEffect(() => {
+    if (!timeoutNotice || isSaving) return
+
+    const finishTimedOutQuestion = async () => {
+      setIsSaving(true)
+      const timedOutResult = {
+        ...makeQuestionDraft(questionIndex),
+        timedOut: true,
+        answerStatus: 'blank_after_timeout',
+        initialAnswerWasBlank: true,
+        finalAnswerWasBlank: true,
+      }
+      const updatedResults = [
+        ...results.filter((item) => item.question !== questionIndex + 1),
+        timedOutResult,
+      ].sort((a, b) => a.question - b.question)
+
+      setResults(updatedResults)
+      await saveResults(
+        participantNumber,
+        updatedResults,
+        selectedTime,
+        startedAt,
+        questionIndex === questions.length - 1 ? undefined : 'in_progress',
+      )
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+
+      if (questionIndex === questions.length - 1) {
+        setIsSaving(false)
+        setFinished(true)
+        return
+      }
+
+      const nextDraft = makeQuestionDraft(questionIndex + 1)
+      const nextResults = [...updatedResults, nextDraft]
+      await saveResults(
+        participantNumber,
+        nextResults,
+        selectedTime,
+        startedAt,
+        'in_progress',
+      )
+      setResults(nextResults)
+      setQuestionIndex((value) => value + 1)
+      setSelectedAnswer(null)
+      setInitialAnswer(null)
+      setAiAnswer(null)
+      setShowAI(false)
+      setChangingAnswer(false)
+      setTimeLeft(selectedTime)
+      setTimeoutNotice(false)
+      setIsSaving(false)
+    }
+
+    finishTimedOutQuestion().catch((error) => {
+      console.error(error)
+      setIsSaving(false)
+      setTimeoutNotice(false)
+      alert('Süre dolan cevap kaydedilemedi. Lütfen tekrar deneyin.')
+    })
+  }, [timeoutNotice])
 
   useEffect(() => {
     if (!isThinking) return
@@ -215,7 +272,7 @@ function App() {
           setIsThinking(false)
           alert('AI cevabı alınamadı. Lütfen tekrar deneyin.')
         })
-    }, 2000)
+    }, 2500)
 
     return () => {
       cancelled = true
@@ -233,6 +290,7 @@ function App() {
     setInitialAnswer(null)
     setShowAI(false)
     setChangingAnswer(false)
+    setTimeoutNotice(false)
     const firstDraft = makeQuestionDraft(0)
     setResults([firstDraft])
     setFinished(false)
@@ -332,22 +390,6 @@ function App() {
       return
     }
 
-    try {
-      await saveResults(
-        participantNumber,
-        updatedResults,
-        selectedTime,
-        startedAt,
-        'in_progress',
-      )
-    } catch (error) {
-      console.error(error)
-      setResults(results)
-      setIsSaving(false)
-      alert('İlerleme kaydedilemedi. Lütfen tekrar deneyin.')
-      return
-    }
-
     const nextDraft = makeQuestionDraft(questionIndex + 1)
     const nextResults = [...updatedResults, nextDraft]
 
@@ -423,22 +465,6 @@ function App() {
       return
     }
 
-    try {
-      await saveResults(
-        participantNumber,
-        updatedResults,
-        selectedTime,
-        startedAt,
-        'in_progress',
-      )
-    } catch (error) {
-      console.error(error)
-      setResults(results)
-      setIsSaving(false)
-      alert('İlerleme kaydedilemedi. Lütfen tekrar deneyin.')
-      return
-    }
-
     const nextDraft = makeQuestionDraft(questionIndex + 1)
     const nextResults = [...updatedResults, nextDraft]
 
@@ -465,6 +491,7 @@ function App() {
     setAiAnswer(null)
     setShowAI(false)
     setChangingAnswer(false)
+    setTimeoutNotice(false)
     setTimeLeft(selectedTime)
     setIsSaving(false)
   }
@@ -578,7 +605,11 @@ function App() {
             </span>
           </div>
 
-          {isThinking ? (
+          {timeoutNotice ? (
+            <div className="timeout-notice" role="status" aria-live="assertive">
+              Süreniz doldu
+            </div>
+          ) : isThinking ? (
             <div className="ai-thinking" role="status" aria-live="polite">
               <div className="ai-orbit" aria-hidden="true">
                 <span />
