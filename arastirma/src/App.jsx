@@ -18,6 +18,7 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [expandedParticipant, setExpandedParticipant] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [darkMode, setDarkMode] = useState(
     () => window.localStorage.getItem('research-dark-mode') === 'true',
   )
@@ -35,6 +36,7 @@ function App() {
   }, [darkMode])
 
   const loadData = async () => {
+    setRefreshing(true)
     try {
       setError('')
 
@@ -60,6 +62,7 @@ function App() {
       setError('Sunucuya bağlanılamadı.')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }
 
@@ -455,7 +458,14 @@ function App() {
         <div className="header-actions">
           <span className="user-badge">{user.username} · {user.role === 'admin' ? 'Yönetici' : 'Araştırmacı'}</span>
           <button className="refresh" type="button" onClick={handleExportCsv} disabled={answers.length === 0}>CSV indir</button>
-          <button className="refresh" type="button" onClick={loadData}>↻ Yenile</button>
+          <button
+            className="refresh"
+            type="button"
+            onClick={loadData}
+            disabled={refreshing}
+          >
+            {refreshing ? '↻ Yenileniyor…' : '↻ Yenile'}
+          </button>
           <button className="refresh" type="button" onClick={handleLogout}>Çıkış</button>
           <button
             className="refresh theme-toggle"

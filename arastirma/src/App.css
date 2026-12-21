@@ -89,6 +89,11 @@ h1 {
   opacity: .85;
 }
 
+.refresh:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
 .day-actions .secondary {
   background: #e5e5e7;
   color: #111;
