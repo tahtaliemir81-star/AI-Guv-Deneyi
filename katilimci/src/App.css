@@ -32,6 +32,7 @@ button {
   border-radius: 28px;
   padding: 48px 32px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.08);
+  min-width: 0;
 }
 
 .logo {
@@ -54,6 +55,8 @@ h1 {
   font-weight: 800;
   letter-spacing: -1px;
   color: #000000;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 p {
@@ -62,6 +65,7 @@ p {
   line-height: 1.6;
   color: #6b7280;
   font-size: 17px;
+  overflow-wrap: anywhere;
 }
 
 .info {
@@ -126,6 +130,7 @@ h2 {
   font-size: 25px;
   line-height: 1.4;
   color: #111827;
+  overflow-wrap: anywhere;
 }
 
 .answers {
@@ -140,6 +145,8 @@ h2 {
   background: #f3f4f6;
   color: #111827;
   border: 2px solid transparent;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .answers button.selected {
@@ -185,6 +192,8 @@ h2 {
   font-size: 22px;
   font-weight: 800;
   margin-bottom: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .confidence {
@@ -228,6 +237,7 @@ h2 {
 .decision-buttons button {
   margin: 0;
   width: 100%;
+  line-height: 1.35;
 }
 
 .top {
