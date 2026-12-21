@@ -366,7 +366,7 @@ function App() {
     return (
       <main className="dashboard auth-page">
         <section className="auth-card">
-          <p className="eyebrow">TÜBİTAK 4006 • ARAŞTIRMA PANELİ</p>
+          <p className="eyebrow">TÜBİTAK • ARAŞTIRMA PANELİ</p>
           <h1>AI Güven Deneyi</h1>
           <p className="subtitle">
             Sonuçları görmek için araştırmacı hesabınızla giriş yapın.
@@ -445,7 +445,7 @@ function App() {
     <main className="dashboard">
       <header className="header">
         <div>
-          <p className="eyebrow">TÜBİTAK 4006 • ARAŞTIRMA PANELİ</p>
+          <p className="eyebrow">TÜBİTAK • ARAŞTIRMA PANELİ</p>
           <h1>AI Güven Deneyi</h1>
           <p className="subtitle">
             Katılımcı sonuçları ve deney hesaplamaları
