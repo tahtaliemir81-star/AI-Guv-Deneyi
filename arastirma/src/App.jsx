@@ -512,8 +512,9 @@ function App() {
         </article>
 
         <article>
-          <span>Katılımcı son cevap doğruluğu</span>
+          <span>Katılımcıların en son bıraktığı cevapların doğruluğu</span>
           <strong>%{participantAccuracy}</strong>
+          <small>Katılımcı cevabını değiştirdiyse, son seçtiği cevap değerlendirilir.</small>
         </article>
       </section>
 
