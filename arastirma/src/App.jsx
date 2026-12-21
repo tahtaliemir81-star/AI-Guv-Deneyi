@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import './App.css'
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://ai-guv-deneyi.onrender.com'
+const API_URL = import.meta.env.VITE_API_URL || 'https://ai-guven-deneyi-api.onrender.com'
 
 function App() {
   const [participants, setParticipants] = useState([])

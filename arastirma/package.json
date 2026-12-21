@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "predeploy": "npm run build",
-    "deploy": "npm run build && node scripts/prepare-pages.cjs && gh-pages -d .pages --add"
+    "deploy": "npm run build && node scripts/prepare-pages.cjs && gh-pages -d .pages --add -r https://github.com/tahtaliemir81-star/AI-Guv-Deneyi.git"
   },
   "dependencies": {
     "react": "^19.2.8",

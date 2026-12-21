@@ -40,7 +40,7 @@ const questions = [
 ]
 
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://ai-guv-deneyi.onrender.com'
+const API_URL = import.meta.env.VITE_API_URL || 'https://ai-guven-deneyi-api.onrender.com'
 
 const getParticipantNumber = async () => {
   const response = await fetch(`${API_URL}/api/participant-number`)
