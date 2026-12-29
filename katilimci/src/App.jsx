@@ -198,7 +198,7 @@ function App() {
         questionIndex === questions.length - 1 ? undefined : 'in_progress',
       )
       if (saved.summary) setSummary(saved.summary)
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await new Promise((resolve) => setTimeout(resolve, 1000))
 
       if (questionIndex === questions.length - 1) {
         setIsSaving(false)
