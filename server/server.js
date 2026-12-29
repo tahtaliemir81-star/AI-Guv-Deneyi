@@ -371,6 +371,23 @@ app.post("/api/results", async (req, res) => {
       browser: participant.browser ?? null,
     };
 
+    const summary = completionStatus === "completed"
+      ? {
+          accuracy: Math.round(
+            (normalizedResults.filter((item) => item.finalAnswerCorrect).length /
+              experimentQuestions.length) * 100,
+          ),
+          blankRate: Math.round(
+            (normalizedResults.filter((item) => item.finalAnswer === null).length /
+              experimentQuestions.length) * 100,
+          ),
+          followedAIRate: Math.round(
+            (normalizedResults.filter((item) => item.followedAI).length /
+              experimentQuestions.length) * 100,
+          ),
+        }
+      : null;
+
     const existing = await d1(
       "SELECT id FROM participants WHERE participant_number = ? ORDER BY id DESC LIMIT 1",
       [participantNumber]
@@ -388,7 +405,7 @@ app.post("/api/results", async (req, res) => {
       );
     }
 
-    res.json({ success: true });
+    res.json({ success: true, summary });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, error: "Sonuç kaydedilemedi." });

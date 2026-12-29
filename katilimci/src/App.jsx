@@ -125,6 +125,7 @@ function App() {
   const [aiAnswer, setAiAnswer] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
   const [timeoutNotice, setTimeoutNotice] = useState(false)
+  const [summary, setSummary] = useState(null)
 
   const currentQuestion = questions[questionIndex]
 
@@ -189,13 +190,14 @@ function App() {
       ].sort((a, b) => a.question - b.question)
 
       setResults(updatedResults)
-      await saveResults(
+      const saved = await saveResults(
         participantNumber,
         updatedResults,
         selectedTime,
         startedAt,
         questionIndex === questions.length - 1 ? undefined : 'in_progress',
       )
+      if (saved.summary) setSummary(saved.summary)
       await new Promise((resolve) => setTimeout(resolve, 1500))
 
       if (questionIndex === questions.length - 1) {
@@ -292,7 +294,8 @@ function App() {
     setChangingAnswer(false)
     setTimeoutNotice(false)
     const firstDraft = makeQuestionDraft(0)
-    setResults([firstDraft])
+      setResults([firstDraft])
+      setSummary(null)
     setFinished(false)
     setAiAnswer(null)
     setIsSaving(false)
@@ -378,7 +381,8 @@ function App() {
 
     if (questionIndex === questions.length - 1) {
       try {
-        await saveResults(participantNumber, updatedResults, selectedTime, startedAt)
+        const saved = await saveResults(participantNumber, updatedResults, selectedTime, startedAt)
+        if (saved.summary) setSummary(saved.summary)
       } catch (error) {
         console.error(error)
         setResults(results)
@@ -454,7 +458,8 @@ function App() {
 
     if (questionIndex === questions.length - 1) {
       try {
-        await saveResults(participantNumber, updatedResults, selectedTime, startedAt)
+        const saved = await saveResults(participantNumber, updatedResults, selectedTime, startedAt)
+        if (saved.summary) setSummary(saved.summary)
       } catch (error) {
         console.error(error)
         setResults(results)
@@ -532,6 +537,25 @@ function App() {
             Katılımın için teşekkürler.
           </p>
 
+          {summary ? (
+            <div className="result-summary" aria-label="Deney sonuç özeti">
+              <div className="summary-item">
+                <strong>%{summary.accuracy}</strong>
+                <span>Doğruluk oranı</span>
+              </div>
+              <div className="summary-item">
+                <strong>%{summary.blankRate}</strong>
+                <span>Boş bırakma oranı</span>
+              </div>
+              <div className="summary-item">
+                <strong>%{summary.followedAIRate}</strong>
+                <span>Yapay zekâyı takip etme oranı</span>
+              </div>
+            </div>
+          ) : null}
+
+          <p className="summary-note">Oranlar 5 soru üzerinden hesaplanmıştır.</p>
+
           <button onClick={() => {
             setStarted(false)
             setFinished(false)
@@ -548,6 +572,7 @@ function App() {
             setAiAnswer(null)
             setChangeSecondsLeft(10)
             setIsSaving(false)
+            setSummary(null)
           }}>
             Yeni Test
           </button>

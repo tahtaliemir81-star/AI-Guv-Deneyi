@@ -228,6 +228,41 @@ h2 {
   text-align: center;
 }
 
+.result-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 28px 0 12px;
+}
+
+.summary-item {
+  padding: 14px 8px;
+  border-radius: 16px;
+  background: #f3f4f6;
+}
+
+.summary-item strong,
+.summary-item span {
+  display: block;
+}
+
+.summary-item strong {
+  margin-bottom: 6px;
+  font-size: 24px;
+  color: #111827;
+}
+
+.summary-item span {
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.summary-note {
+  font-size: 13px;
+  margin-bottom: 18px;
+}
+
 .decision-buttons {
   display: flex;
   flex-direction: column;
